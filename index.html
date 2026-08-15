@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Dispatch — Bulk Mail Sender</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink: #12172a;
+    --ink-2: #1b2340;
+    --ink-3: #262f52;
+    --paper: #f4efe2;
+    --paper-dim: #d8d2c0;
+    --stamp: #c4432b;
+    --stamp-dark: #9a3120;
+    --brass: #c9a05c;
+    --ok: #6fae7f;
+    --text: #e9e5d6;
+    --text-dim: #a8a99b;
+  }
+  *{ box-sizing: border-box; }
+  html,body{ margin:0; padding:0; background: var(--ink); color: var(--text); font-family:'Inter', sans-serif; }
+  body{ min-height:100vh; }
+
+  .wrap{ max-width: 980px; margin: 0 auto; padding: 48px 24px 96px; }
+
+  /* Header / postmark */
+  header{ display:flex; align-items:flex-start; justify-content:space-between; gap:24px; margin-bottom: 40px; border-bottom: 1px solid var(--ink-3); padding-bottom: 28px; }
+  .title-block h1{
+    font-family:'Space Grotesk', sans-serif; font-weight:700; font-size: 34px; letter-spacing: -0.01em;
+    margin: 0 0 6px; color: var(--paper);
+  }
+  .title-block p{ margin:0; color: var(--text-dim); font-size: 14px; max-width: 46ch; line-height:1.5; }
+
+  .postmark{
+    flex-shrink:0; width: 92px; height: 92px; border-radius:50%;
+    border: 2px solid var(--brass); display:flex; align-items:center; justify-content:center;
+    transform: rotate(-8deg); position:relative; opacity:0.9;
+  }
+  .postmark::before{
+    content:''; position:absolute; inset:6px; border: 1px dashed var(--brass); border-radius:50%;
+  }
+  .postmark span{
+    font-family:'IBM Plex Mono', monospace; font-size: 10px; letter-spacing: 0.08em; color: var(--brass);
+    text-align:center; line-height:1.5; text-transform:uppercase;
+  }
+
+  /* Sections */
+  .desk{ display:grid; grid-template-columns: 1fr; gap: 28px; }
+  @media(min-width: 860px){ .desk{ grid-template-columns: 340px 1fr; align-items:start; } }
+
+  .panel{
+    background: var(--ink-2); border: 1px solid var(--ink-3); border-radius: 10px; padding: 24px;
+  }
+  .panel + .panel{ margin-top: 20px; }
+
+  .eyebrow{
+    font-family:'IBM Plex Mono', monospace; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase;
+    color: var(--brass); margin: 0 0 16px; display:flex; align-items:center; gap: 10px;
+  }
+  .eyebrow::after{ content:''; flex:1; height:1px; background: var(--ink-3); }
+
+  label{ display:block; font-size: 12.5px; color: var(--text-dim); margin: 14px 0 6px; }
+  label:first-of-type{ margin-top:0; }
+  input[type=text], input[type=email], textarea{
+    width:100%; background: var(--ink); border: 1px solid var(--ink-3); border-radius: 6px;
+    color: var(--text); font-family:'IBM Plex Mono', monospace; font-size: 13px; padding: 10px 12px;
+    outline: none; transition: border-color .15s ease;
+  }
+  input[type=text]:focus, input[type=email]:focus, textarea:focus{ border-color: var(--brass); }
+  input::placeholder, textarea::placeholder{ color: #5c6180; }
+  textarea{ resize: vertical; line-height:1.6; }
+
+  .hint{ font-size: 11.5px; color: #7c7e70; margin-top: 6px; line-height:1.5; }
+  .hint a{ color: var(--brass); }
+
+  .row2{ display:grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  /* Compose area */
+  .compose textarea.message{ min-height: 140px; }
+  .compose textarea.recipients{ min-height: 120px; }
+
+  .send-bar{ display:flex; align-items:center; gap: 16px; margin-top: 22px; flex-wrap:wrap; }
+  button.dispatch{
+    background: var(--stamp); color: var(--paper); border: none; border-radius: 6px;
+    font-family:'Space Grotesk', sans-serif; font-weight:600; font-size: 14px; letter-spacing: 0.02em;
+    padding: 12px 22px; cursor:pointer; transition: background .15s ease, transform .1s ease;
+  }
+  button.dispatch:hover{ background: var(--stamp-dark); }
+  button.dispatch:active{ transform: scale(0.98); }
+  button.dispatch:disabled{ background: #4a4d5c; cursor: not-allowed; }
+
+  .progress-track{ flex:1; min-width: 140px; height: 6px; background: var(--ink); border-radius: 3px; overflow:hidden; border:1px solid var(--ink-3); }
+  .progress-fill{ height:100%; width:0%; background: var(--brass); transition: width .25s ease; }
+  .progress-label{ font-family:'IBM Plex Mono', monospace; font-size: 12px; color: var(--text-dim); white-space:nowrap; }
+
+  /* Manifest / ledger */
+  .manifest-head{ display:flex; justify-content:space-between; align-items:baseline; margin-bottom: 10px; }
+  .manifest-head .eyebrow{ margin-bottom:0; }
+  .manifest-count{ font-family:'IBM Plex Mono', monospace; font-size: 11px; color: var(--text-dim); }
+
+  table.manifest{ width:100%; border-collapse: collapse; font-family:'IBM Plex Mono', monospace; font-size: 12.5px; }
+  table.manifest th{
+    text-align:left; font-weight:500; color: var(--text-dim); text-transform:uppercase; font-size: 10.5px;
+    letter-spacing: 0.06em; padding: 6px 8px; border-bottom: 1px solid var(--ink-3);
+  }
+  table.manifest td{ padding: 8px; border-bottom: 1px solid #202847; color: var(--text); vertical-align:middle; }
+  table.manifest tr:last-child td{ border-bottom:none; }
+  .status-pill{
+    display:inline-flex; align-items:center; gap:6px; padding: 3px 9px; border-radius: 20px; font-size: 10.5px;
+    text-transform:uppercase; letter-spacing:0.05em; border: 1px solid transparent;
+  }
+  .status-pill.pending{ color: var(--text-dim); border-color: var(--ink-3); }
+  .status-pill.sending{ color: var(--brass); border-color: var(--brass); }
+  .status-pill.sent{ color: var(--ok); border-color: var(--ok); }
+  .status-pill.failed{ color: var(--stamp); border-color: var(--stamp); }
+  .status-pill .dot{ width:6px; height:6px; border-radius:50%; background:currentColor; }
+
+  .empty-manifest{ text-align:center; padding: 32px 12px; color: #5c6180; font-size: 13px; font-family:'IBM Plex Mono', monospace; }
+
+  .toggle-key{ background:none; border:none; color: var(--brass); font-family:'IBM Plex Mono', monospace; font-size: 11px; cursor:pointer; padding:0; margin-top: 4px; text-decoration: underline; text-underline-offset: 2px; }
+
+  footer{ margin-top: 40px; padding-top: 20px; border-top: 1px solid var(--ink-3); color: #5c6180; font-size: 11.5px; font-family:'IBM Plex Mono', monospace; line-height:1.7; }
+  footer strong{ color: var(--text-dim); }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header>
+    <div class="title-block">
+      <h1>Dispatch</h1>
+      <p>A small mail room for sending the same message to a list of people, one at a time, through your own EmailJS account.</p>
+    </div>
+    <div class="postmark"><span>SENT<br>VIA<br>EMAILJS</span></div>
+  </header>
+
+  <div class="desk">
+    <!-- LEFT: API + credentials -->
+    <div>
+      <div class="panel">
+        <div class="eyebrow">Connection</div>
+
+        <label for="publicKey">Public Key</label>
+        <input type="text" id="publicKey" placeholder="e.g. a1B2c3D4e5F6g7H8i">
+
+        <label for="serviceId">Service ID</label>
+        <input type="text" id="serviceId" placeholder="e.g. service_x1y2z3a">
+
+        <label for="templateId">Template ID</label>
+        <input type="text" id="templateId" placeholder="e.g. template_a1b2c3d">
+
+        <div class="hint">Don't have these yet? See the setup steps at the bottom of the page — takes about 5 minutes and it's free.</div>
+      </div>
+
+      <div class="panel">
+        <div class="eyebrow">Pacing</div>
+        <label for="delay">Delay between sends (seconds)</label>
+        <input type="text" id="delay" value="2">
+        <div class="hint">Free EmailJS accounts are rate-limited. A 2 second gap keeps you comfortably under the limit and reduces spam-flagging risk.</div>
+      </div>
+    </div>
+
+    <!-- RIGHT: compose + manifest -->
+    <div>
+      <div class="panel compose">
+        <div class="eyebrow">Compose</div>
+
+        <label for="fromName">Your name (sender)</label>
+        <input type="text" id="fromName" placeholder="e.g. Priya from Northline Co.">
+
+        <label for="subject">Subject</label>
+        <input type="text" id="subject" placeholder="e.g. This week's update">
+
+        <label for="message">Message</label>
+        <textarea id="message" class="message" placeholder="Write the message body here. Use {{to_name}} anywhere you want the recipient's name inserted."></textarea>
+
+        <label for="recipients">Recipients</label>
+        <textarea id="recipients" class="recipients" placeholder="One per line:&#10;jane@example.com, Jane&#10;raj@example.com, Raj&#10;or just an email with no name:&#10;sam@example.com"></textarea>
+        <div class="hint">One recipient per line. Optionally add a comma and their name for personalization — it fills in <code>{{to_name}}</code>.</div>
+
+        <div class="send-bar">
+          <button class="dispatch" id="sendBtn">Send to all</button>
+          <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+          <div class="progress-label" id="progressLabel">Idle</div>
+        </div>
+      </div>
+
+      <div class="panel" style="margin-top:20px;">
+        <div class="manifest-head">
+          <div class="eyebrow">Manifest</div>
+          <div class="manifest-count" id="manifestCount"></div>
+        </div>
+        <div id="manifestBody">
+          <div class="empty-manifest">Recipients you add above will be listed here once you hit send.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <footer>
+    <div><strong>Before you send:</strong> only email people who've actually agreed to hear from you. This tool doesn't store or share anything — every field lives only in this browser tab and clears on refresh.</div>
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  const $ = (id) => document.getElementById(id);
+  const sendBtn = $('sendBtn');
+  const progressFill = $('progressFill');
+  const progressLabel = $('progressLabel');
+  const manifestBody = $('manifestBody');
+  const manifestCount = $('manifestCount');
+
+  function parseRecipients(raw){
+    return raw.split('\n')
+      .map(l => l.trim())
+      .filter(Boolean)
+      .map(line => {
+        const parts = line.split(',');
+        const email = (parts[0] || '').trim();
+        const name = (parts[1] || '').trim();
+        return { email, name };
+      })
+      .filter(r => /\S+@\S+\.\S+/.test(r.email));
+  }
+
+  function renderManifest(recipients){
+    if(!recipients.length){
+      manifestBody.innerHTML = '<div class="empty-manifest">No valid email addresses found in the recipients box.</div>';
+      manifestCount.textContent = '';
+      return;
+    }
+    manifestCount.textContent = recipients.length + ' recipient' + (recipients.length === 1 ? '' : 's');
+    const rows = recipients.map((r, i) => `
+      <tr id="row-${i}">
+        <td>${i + 1}</td>
+        <td>${escapeHtml(r.email)}</td>
+        <td>${escapeHtml(r.name || '—')}</td>
+        <td><span class="status-pill pending" id="status-${i}"><span class="dot"></span>Pending</span></td>
+      </tr>
+    `).join('');
+    manifestBody.innerHTML = `
+      <table class="manifest">
+        <thead><tr><th>#</th><th>Email</th><th>Name</th><th>Status</th></tr></thead>
+        <tbody>${rows}</tbody>
+      </table>
+    `;
+  }
+
+  function escapeHtml(str){
+    const d = document.createElement('div');
+    d.textContent = str;
+    return d.innerHTML;
+  }
+
+  function setStatus(i, state, label){
+    const el = $('status-' + i);
+    if(!el) return;
+    el.className = 'status-pill ' + state;
+    el.innerHTML = '<span class="dot"></span>' + label;
+  }
+
+  async function sendOne({ publicKey, serviceId, templateId, fromName, subject, message, to }){
+    const body = {
+      service_id: serviceId,
+      template_id: templateId,
+      user_id: publicKey,
+      template_params: {
+        to_email: to.email,
+        to_name: to.name || to.email.split('@')[0],
+        from_name: fromName,
+        subject: subject,
+        message: message
+      }
+    };
+    const res = await fetch('https://api.emailjs.com/api/v1.0/email/send', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body)
+    });
+    if(!res.ok){
+      const text = await res.text().catch(() => res.statusText);
+      throw new Error(text || ('HTTP ' + res.status));
+    }
+    return true;
+  }
+
+  function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+  sendBtn.addEventListener('click', async () => {
+    const publicKey = $('publicKey').value.trim();
+    const serviceId = $('serviceId').value.trim();
+    const templateId = $('templateId').value.trim();
+    const fromName = $('fromName').value.trim();
+    const subject = $('subject').value.trim();
+    const message = $('message').value;
+    const recipients = parseRecipients($('recipients').value);
+    const delaySec = parseFloat($('delay').value) || 2;
+
+    if(!publicKey || !serviceId || !templateId){
+      alert('Add your Public Key, Service ID and Template ID first — see the setup steps below the form.');
+      return;
+    }
+    if(!recipients.length){
+      alert('Add at least one valid recipient email.');
+      return;
+    }
+    if(!subject || !message){
+      alert('Add a subject and a message.');
+      return;
+    }
+
+    renderManifest(recipients);
+    sendBtn.disabled = true;
+    sendBtn.textContent = 'Sending…';
+
+    let sent = 0, failed = 0;
+
+    for(let i = 0; i < recipients.length; i++){
+      setStatus(i, 'sending', 'Sending');
+      progressLabel.textContent = `${i + 1} / ${recipients.length}`;
+      progressFill.style.width = Math.round(((i) / recipients.length) * 100) + '%';
+
+      try{
+        await sendOne({ publicKey, serviceId, templateId, fromName, subject, message, to: recipients[i] });
+        setStatus(i, 'sent', 'Sent');
+        sent++;
+      }catch(err){
+        setStatus(i, 'failed', 'Failed');
+        failed++;
+        console.error('Failed for', recipients[i].email, err);
+      }
+
+      progressFill.style.width = Math.round(((i + 1) / recipients.length) * 100) + '%';
+
+      if(i < recipients.length - 1){
+        await sleep(Math.max(delaySec, 0.5) * 1000);
+      }
+    }
+
+    progressLabel.textContent = `Done — ${sent} sent, ${failed} failed`;
+    sendBtn.disabled = false;
+    sendBtn.textContent = 'Send to all';
+  });
+
+  // Live-update manifest preview as recipients are typed (no sending)
+  $('recipients').addEventListener('blur', () => {
+    const recipients = parseRecipients($('recipients').value);
+    if(recipients.length) renderManifest(recipients);
+  });
+})();
+</script>
+</body>
+</html>
